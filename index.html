@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090909">
+<title>My Spotify Player</title>
+<style>
+:root{color-scheme:dark;--green:#1ed760;--bg:#090909}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:white;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;padding-bottom:125px}
+button,input{font:inherit}button{cursor:pointer}
+header{position:sticky;top:0;z-index:5;background:#111;border-bottom:1px solid #292929;padding:17px 5%;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px}
+.logo-icon{background:var(--green);color:black;border-radius:50%;width:35px;height:35px;display:grid;place-items:center;font-size:23px}
+main{max-width:1050px;margin:auto;padding:30px 20px}
+h2{font-size:23px}
+input{background:#252525;border:1px solid #444;border-radius:25px;padding:13px 17px;color:white;outline:none;min-width:0}
+input:focus{border-color:var(--green)}
+.primary{background:var(--green);color:#000;border:0;border-radius:25px;padding:12px 20px;font-weight:800}
+.secondary{background:#303030;color:white;border:0;border-radius:22px;padding:10px 16px}
+#auth-panel{display:flex;gap:8px;flex-wrap:wrap}
+#client-id{width:min(270px,65vw)}
+#user-panel{display:none;align-items:center;gap:10px}
+.notice{background:#171717;border:1px solid #333;border-radius:15px;padding:20px;margin:15px 0;color:#ccc;line-height:1.9}
+.notice b{color:white}.notice a{color:var(--green)}
+.search{display:flex;gap:10px;margin:25px 0}.search input{flex:1;width:100%}
+#results{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.track{display:flex;align-items:center;gap:12px;background:#181818;padding:12px;border-radius:12px;min-width:0}
+.track img{width:65px;height:65px;border-radius:7px;object-fit:cover;background:#333}
+.track-info{min-width:0;flex:1}.track-name{font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.artist{color:#aaa;font-size:12px;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.play-small{border:0;border-radius:50%;width:38px;height:38px;background:var(--green);color:black;font-weight:bold;flex-shrink:0}
+#message{color:#aaa;text-align:center;padding:25px;line-height:1.8}
+footer{position:fixed;bottom:0;left:0;right:0;background:#171717;border-top:1px solid #333;padding:12px 4%;z-index:10}
+.player{max-width:1050px;margin:auto;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:15px}
+.now{display:flex;align-items:center;gap:10px;min-width:0}.now img{width:48px;height:48px;border-radius:5px;object-fit:cover;background:#333}
+.now-info{min-width:0}.now-info div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.controls{display:flex;align-items:center;gap:17px}.controls button{border:0;background:none;color:white;font-size:21px}
+.controls .main-play{background:white;color:black;width:42px;height:42px;border-radius:50%;font-size:19px}
+.volume{display:flex;justify-content:flex-end;align-items:center;gap:8px;color:#aaa;font-size:12px}
+input[type=range]{accent-color:var(--green);width:100px;padding:0}
+.small{font-size:12px;color:#999}
+@media(max-width:600px){header{padding:12px}.logo{font-size:16px}#auth-panel{width:100%}#client-id{flex:1;width:100px}main{padding:20px 13px}.player{grid-template-columns:1fr auto;gap:8px}.volume{display:none}.controls{gap:12px}.now img{width:42px;height:42px}.controls .main-play{width:38px;height:38px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo"><div class="logo-icon">♪</div>My Spotify Player</div>
+ <div id="auth-panel"><input id="client-id" placeholder="Spotify Client ID"><button class="primary" onclick="startLogin()">Spotifyログイン</button></div>
+ <div id="user-panel"><span id="status" class="small">接続中...</span><button class="secondary" onclick="logout()">ログアウト</button></div>
+</header>
+<main>
+ <section id="welcome">
+  <div class="notice">
+   <h2>🎵 My Spotify Player</h2><p>Spotifyアカウントと連携して音楽を楽しもう。</p>
+   <b>初回設定</b>
+   <ol><li>Spotify Developer Dashboardでアプリを作成。</li><li>Client IDをコピー。</li><li>Redirect URIに下のページURLを登録。</li><li>Client IDを入力してログイン。</li></ol>
+   <p>Redirect URI：</p><code id="redirect-display" style="color:var(--green);word-break:break-all"></code>
+   <p class="small">ブラウザ内でのフル再生にはSpotify Premiumが必要です。</p>
+   <p><a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify Developer Dashboard ↗</a></p>
+  </div>
+ </section>
+ <section id="app" hidden>
+  <h2>音楽を検索</h2>
+  <div class="search"><input id="search-input" placeholder="曲名・アーティスト名を検索..." onkeydown="if(event.key==='Enter')searchTracks()"><button class="primary" onclick="searchTracks()">検索</button></div>
+  <div id="message">好きな曲やアーティストを検索してみよう。</div><div id="results"></div>
+ </section>
+</main>
+<footer><div class="player">
+ <div class="now"><img id="cover" src="https://placehold.co/100x100/222/fff?text=Music" alt="ジャケット"><div class="now-info"><div id="now-title" style="font-size:13px;font-weight:bold">再生中の曲はありません</div><div id="now-artist" class="small">曲を選択してください</div></div></div>
+ <div class="controls"><button onclick="previousTrack()" aria-label="前の曲">⏮</button><button class="main-play" id="play-button" onclick="togglePlay()">▶</button><button onclick="nextTrack()" aria-label="次の曲">⏭</button></div>
+ <div class="volume">音量 <input type="range" min="0" max="1" step="0.05" value="0.5" oninput="setVolume(this.value)"></div>
+</div></footer>
+<script src="https://sdk.scdn.co/spotify-player.js"></script>
+<script>
+"use strict";
+const REDIRECT_URI=location.href.split(/[?#]/)[0], API="https://api.spotify.com/v1";
+document.getElementById("redirect-display").textContent=REDIRECT_URI;
+let accessToken=localStorage.getItem("sp_access_token")||"",clientId=localStorage.getItem("sp_client_id")||"",player=null,deviceId="",tracks=[],tokenExpiry=Number(localStorage.getItem("sp_expiry")||0);
+document.getElementById("client-id").value=clientId;
+function randomString(length=64){const chars="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";const bytes=crypto.getRandomValues(new Uint8Array(length));return Array.from(bytes,b=>chars[b%chars.length]).join("")}
+async function challenge(verifier){const data=new TextEncoder().encode(verifier);const hash=await crypto.subtle.digest("SHA-256",data);return btoa(String.fromCharCode(...new Uint8Array(hash))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_")}
+async function startLogin(){
+ clientId=document.getElementById("client-id").value.trim();if(!clientId)return alert("Client IDを入力してください。");
+ if(!/^[a-f0-9-]{20,}$/i.test(clientId))return alert("Client IDを確認してください。");
+ localStorage.setItem("sp_client_id",clientId);const verifier=randomString(),state=randomString(24);
+ localStorage.setItem("sp_verifier",verifier);localStorage.setItem("sp_state",state);
+ const codeChallenge=await challenge(verifier),scope=["streaming","user-read-email","user-read-private","user-read-playback-state","user-modify-playback-state"].join(" ");
+ const url=new URL("https://accounts.spotify.com/authorize");url.search=new URLSearchParams({response_type:"code",client_id:clientId,scope,redirect_uri:REDIRECT_URI,code_challenge_method:"S256",code_challenge:codeChallenge,state});location.href=url.toString();
+}
+async function handleCallback(){
+ const params=new URLSearchParams(location.search),code=params.get("code"),error=params.get("error");if(error){alert("Spotify認証がキャンセルされました。");cleanURL();return}if(!code)return;
+ if(params.get("state")!==localStorage.getItem("sp_state")){alert("認証情報を確認できませんでした。もう一度ログインしてください。");cleanURL();return}
+ const verifier=localStorage.getItem("sp_verifier");clientId=localStorage.getItem("sp_client_id");if(!verifier||!clientId){alert("認証情報がありません。再度ログインしてください。");cleanURL();return}
+ try{
+  const res=await fetch("https://accounts.spotify.com/api/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:clientId,grant_type:"authorization_code",code,redirect_uri:REDIRECT_URI,code_verifier:verifier})});
+  const data=await res.json();if(!res.ok)throw new Error(data.error_description||"トークン取得に失敗しました");
+  saveTokens(data);localStorage.removeItem("sp_verifier");localStorage.removeItem("sp_state");cleanURL();
+ }catch(e){alert("ログインエラー："+e.message);cleanURL()}
+}
+function saveTokens(data){accessToken=data.access_token;localStorage.setItem("sp_access_token",accessToken);if(data.refresh_token)localStorage.setItem("sp_refresh_token",data.refresh_token);tokenExpiry=Date.now()+data.expires_in*1000;localStorage.setItem("sp_expiry",String(tokenExpiry))}
+function cleanURL(){history.replaceState({},document.title,REDIRECT_URI)}
+async function refreshToken(){
+ const refresh=localStorage.getItem("sp_refresh_token");if(!refresh)throw new Error("再ログインが必要です");
+ const res=await fetch("https://accounts.spotify.com/api/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:clientId,grant_type:"refresh_token",refresh_token:refresh})});
+ const data=await res.json();if(!res.ok)throw new Error("トークン更新に失敗しました");if(!data.refresh_token)data.refresh_token=refresh;saveTokens(data);
+}
+async function api(path,options={}){
+ if(tokenExpiry&&Date.now()>tokenExpiry-60000)await refreshToken();
+ const request=()=>fetch(API+path,{...options,headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json",...(options.headers||{})}});
+ let res=await request();if(res.status===401){await refreshToken();res=await request()}if(res.status===204)return null;
+ const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error?.message||"Spotify APIエラー："+res.status);return data;
+}
+function initApp(){if(!accessToken)return;document.getElementById("welcome").hidden=true;document.getElementById("app").hidden=false;document.getElementById("auth-panel").style.display="none";document.getElementById("user-panel").style.display="flex";setupPlayer()}
+window.onSpotifyWebPlaybackSDKReady=()=>{if(accessToken)initApp()};
+function setupPlayer(){
+ if(!window.Spotify||player)return;
+ player=new Spotify.Player({name:"My Spotify Player",getOAuthToken:async cb=>{try{if(tokenExpiry&&Date.now()>tokenExpiry-60000)await refreshToken();cb(accessToken)}catch(e){showMessage(e.message)}},volume:.5});
+ player.addListener("ready",async({device_id})=>{deviceId=device_id;document.getElementById("status").textContent="● プレイヤー接続完了";try{await api("/me/player",{method:"PUT",body:JSON.stringify({device_ids:[deviceId],play:false})})}catch(e){console.log(e.message)}});
+ player.addListener("not_ready",()=>document.getElementById("status").textContent="プレイヤー未接続");
+ player.addListener("player_state_changed",state=>{if(!state)return;const track=state.track_window.current_track;if(track){updateNowPlaying(track);document.getElementById("play-button").textContent=state.paused?"▶":"⏸"}});
+ player.addListener("initialization_error",({message})=>showMessage("初期化エラー："+message));
+ player.addListener("authentication_error",({message})=>showMessage("認証エラー："+message));
+ player.addListener("account_error",({message})=>showMessage("Premiumアカウントをご確認ください："+message));
+ player.connect();
+}
+function updateNowPlaying(track){document.getElementById("now-title").textContent=track.name;document.getElementById("now-artist").textContent=track.artists.map(a=>a.name).join(", ");document.getElementById("cover").src=track.album.images?.[0]?.url||""}
+function showMessage(message){document.getElementById("message").textContent=message}
+async function searchTracks(){
+ const query=document.getElementById("search-input").value.trim();if(!query)return;const results=document.getElementById("results");results.innerHTML="";showMessage("検索中...");
+ try{
+  const data=await api("/search?"+new URLSearchParams({q:query,type:"track",limit:"10",market:"JP"}));tracks=data.tracks.items;results.innerHTML="";
+  if(!tracks.length){showMessage("曲が見つかりませんでした。");return}showMessage(tracks.length+"曲見つかりました。");
+  tracks.forEach((track,index)=>{const card=document.createElement("div");card.className="track";const img=document.createElement("img");img.src=track.album.images?.[0]?.url||"";img.alt="";const info=document.createElement("div");info.className="track-info";const name=document.createElement("div");name.className="track-name";name.textContent=track.name;const artist=document.createElement("div");artist.className="artist";artist.textContent=track.artists.map(a=>a.name).join(", ");const button=document.createElement("button");button.className="play-small";button.textContent="▶";button.setAttribute("aria-label","この曲を再生");button.addEventListener("click",()=>playTrack(index));info.append(name,artist);card.append(img,info,button);results.appendChild(card)});
+ }catch(e){showMessage("検索エラー："+e.message)}
+}
+async function playTrack(index){
+ if(!deviceId)return alert("プレイヤーがまだ接続されていません。");const track=tracks[index];if(!track)return;updateNowPlaying(track);
+ try{await api("/me/player/play?device_id="+encodeURIComponent(deviceId),{method:"PUT",body:JSON.stringify({uris:[track.uri]})})}
+ catch(e){alert("再生できませんでした："+e.message+"\nPremium契約・プレイヤー接続をご確認ください。")}
+}
+async function togglePlay(){if(!player)return alert("プレイヤーを準備中です。");try{await player.togglePlay()}catch(e){alert("再生操作に失敗しました："+e.message)}}
+async function nextTrack(){if(player)try{await player.nextTrack()}catch(e){console.log(e)}}
+async function previousTrack(){if(player)try{await player.previousTrack()}catch(e){console.log(e)}}
+async function setVolume(value){if(player)await player.setVolume(Number(value)).catch(console.error)}
+async function logout(){if(player)await player.disconnect().catch(()=>{});["sp_access_token","sp_refresh_token","sp_expiry","sp_verifier","sp_state"].forEach(k=>localStorage.removeItem(k));location.reload()}
+(async()=>{await handleCallback();if(accessToken)initApp()})();
+</script>
+</body>
+</html>
